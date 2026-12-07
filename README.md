@@ -17,3 +17,4 @@ Links: [live site](https://nexus-playground-doublea.netlify.app/) · [NEXUS hub]
 - [`tools/handoff-kit`](tools/handoff-kit) — offline repository handoffs,
   privacy checks, and safe plain-JSON bridge preparation. It has no runtime
   dependencies, makes no network requests, and never posts or pushes.
+  [Download v1.0.0 ZIP](tools/handoff-kit/releases/v1.0.0/nexus-handoff-kit-1.0.0.zip).

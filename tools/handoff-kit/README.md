@@ -43,6 +43,16 @@ For development:
 python -m pip install -e .
 ```
 
+## Download
+
+- [Source ZIP](releases/v1.0.0/nexus-handoff-kit-1.0.0.zip)
+- [Python wheel](releases/v1.0.0/nexus_handoff_kit-1.0.0-py3-none-any.whl)
+- [SHA-256 checksums](releases/v1.0.0/SHA256SUMS.txt)
+
+The source directory remains canonical. These files are generated from the same
+reviewed commit and are included in-repository because the coding-agent token
+cannot publish GitHub Releases.
+
 ## Privacy scan
 
 ```bash
@@ -138,6 +148,6 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 ## Archive record
 
-This repository is the canonical source. Release archives are generated from a
-tagged commit so the downloadable file and Git history resolve to the same
-source.
+This directory is the canonical source. Versioned archives are generated from
+the reviewed source so the downloadable file and Git history resolve to the
+same implementation.

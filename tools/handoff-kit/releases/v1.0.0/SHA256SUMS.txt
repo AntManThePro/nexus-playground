@@ -1,0 +1,2 @@
+183fe1e8aeef8e9aca9527c68b96bd19f337872d940e9776fa5ac82627aef65b  nexus-handoff-kit-1.0.0.zip
+8f12a919bfc72d40ebb46175bb31a1b3af35eabcda8df21b4add7878aea923b9  nexus_handoff_kit-1.0.0-py3-none-any.whl
