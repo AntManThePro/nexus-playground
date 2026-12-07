@@ -18,6 +18,11 @@ class ScannerTests(unittest.TestCase):
         self.assertIn("email-address", {finding.code for finding in findings})
         self.assertTrue(any("base64-decoded" in finding.source for finding in findings))
 
+    def test_decodes_mixed_url_encoded_text_before_scanning(self):
+        findings = scan_text("person%40example.invalid")
+        self.assertIn("email-address", {finding.code for finding in findings})
+        self.assertTrue(any("url-decoded" in finding.source for finding in findings))
+
     def test_allows_git_shas(self):
         findings = scan_text("secret=0123456789abcdef0123456789abcdef01234567")
         self.assertFalse(findings)

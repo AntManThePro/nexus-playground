@@ -90,7 +90,6 @@ _BASE64_CANDIDATE = re.compile(
     r"(?<![A-Za-z0-9+/])(?:[A-Za-z0-9+/]{4}){5,}"
     r"(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![A-Za-z0-9+/])"
 )
-_URL_ENCODED = re.compile(r"(?:%[0-9A-Fa-f]{2}){4,}")
 _SHA = re.compile(r"^(?:[0-9a-fA-F]{7}|[0-9a-fA-F]{40})$")
 _REPO_SLUG = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -189,16 +188,16 @@ def scan_text(
             )
 
     if _depth < 2:
-        for match in _URL_ENCODED.finditer(text):
-            decoded = unquote(match.group(0))
-            if decoded != match.group(0):
-                for finding in scan_text(
-                    decoded,
+        decoded_text = unquote(text)
+        if decoded_text != text:
+            findings.extend(
+                scan_text(
+                    decoded_text,
                     source=f"{source}:url-decoded",
                     blocked_terms=blocked_terms,
                     _depth=_depth + 1,
-                ):
-                    findings.append(finding)
+                )
+            )
 
         for match in _BASE64_CANDIDATE.finditer(text):
             value = match.group(0)
