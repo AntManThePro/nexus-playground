@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 class GitError(RuntimeError):
@@ -35,6 +37,25 @@ class GitContext:
     commit_messages: str
 
 
+def _repository_from_remote(remote: str, fallback: str) -> str:
+    normalized = remote.strip().removesuffix(".git").rstrip("/")
+    if not normalized:
+        return fallback
+    if "://" in normalized:
+        parsed = urlsplit(normalized)
+        if parsed.scheme == "file":
+            return Path(parsed.path).name or fallback
+        path = parsed.path
+    elif normalized.startswith(("/", "./", "../")):
+        return Path(normalized).name or fallback
+    elif re.match(r"^[^/:]+@[^/:]+:", normalized):
+        path = normalized.split(":", 1)[1]
+    else:
+        path = normalized
+    parts = [part for part in path.split("/") if part]
+    return "/".join(parts[-2:]) if len(parts) >= 2 else (parts[-1] if parts else fallback)
+
+
 def read_git_context(repo: Path) -> GitContext:
     root = Path(_git(repo, "rev-parse", "--show-toplevel"))
     branch = _git(root, "branch", "--show-current")
@@ -42,14 +63,7 @@ def read_git_context(repo: Path) -> GitContext:
         raise GitError("detached HEAD is not supported")
     commit = _git(root, "rev-parse", "HEAD")
     remote = _git(root, "config", "--get", "remote.origin.url", check=False)
-    repository = root.name
-    if remote:
-        normalized = remote.removesuffix(".git").rstrip("/")
-        if ":" in normalized and not normalized.startswith(("http://", "https://")):
-            normalized = normalized.rsplit(":", 1)[-1]
-        else:
-            normalized = normalized.rsplit("/", 2)[-2] + "/" + normalized.rsplit("/", 1)[-1]
-        repository = normalized
+    repository = _repository_from_remote(remote, root.name)
 
     upstream = _git(root, "rev-parse", "--abbrev-ref", "@{upstream}", check=False) or None
     ahead = 0
@@ -59,6 +73,8 @@ def read_git_context(repo: Path) -> GitContext:
         ahead, behind = (int(value) for value in counts.split())
         commit_range = f"{upstream}..HEAD"
         commit_messages = _git(root, "log", "--format=%B%x00", commit_range, check=False)
+        if not commit_messages:
+            commit_messages = _git(root, "log", "-1", "--format=%B")
     else:
         commit_messages = _git(root, "log", "-1", "--format=%B")
     clean = not bool(_git(root, "status", "--porcelain"))

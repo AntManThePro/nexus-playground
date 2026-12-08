@@ -1,7 +1,7 @@
 import base64
 import unittest
 
-from nexus_handoff_kit.scanner import scan_text
+from nexus_handoff_kit.scanner import scan_text, scan_value
 
 
 class ScannerTests(unittest.TestCase):
@@ -18,6 +18,10 @@ class ScannerTests(unittest.TestCase):
         self.assertIn("email-address", {finding.code for finding in findings})
         self.assertTrue(any("base64-decoded" in finding.source for finding in findings))
 
+    def test_decodes_short_base64_before_scanning(self):
+        findings = scan_text("YUBiLmNv")
+        self.assertIn("email-address", {finding.code for finding in findings})
+
     def test_decodes_mixed_url_encoded_text_before_scanning(self):
         findings = scan_text("person%40example.invalid")
         self.assertIn("email-address", {finding.code for finding in findings})
@@ -30,6 +34,17 @@ class ScannerTests(unittest.TestCase):
     def test_uses_local_blocked_terms(self):
         findings = scan_text("InternalProduct", blocked_terms=("InternalProduct",))
         self.assertEqual(["blocked-term"], [finding.code for finding in findings])
+
+    def test_detects_quoted_json_credential_keys(self):
+        findings = scan_text('{"password": "Z9x8C7v6B5n4M3a2S1d0F6g5"}')
+        self.assertIn("high-entropy-secret", {finding.code for finding in findings})
+
+    def test_recursive_scan_does_not_echo_private_dictionary_keys(self):
+        private_key = "person@example.invalid"
+        findings = scan_value({private_key: "safe"})
+        rendered = "\n".join(finding.render() for finding in findings)
+        self.assertIn("email-address", {finding.code for finding in findings})
+        self.assertNotIn(private_key, rendered)
 
 
 if __name__ == "__main__":

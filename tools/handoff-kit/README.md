@@ -13,8 +13,8 @@ and publishes it.
 - Generates complete handoffs with **What Changed**, **What Was Tested**,
   **What's Open / Blocked**, and **Next Step**.
 - Reads repository, branch, and commit information directly from Git.
-- Scans handoffs, local files, relevant commit messages, bridge messages, and
-  doorbell payloads before output.
+- Scans unescaped handoff fields, local files, relevant commit messages, the
+  complete bridge document, and the doorbell payload before output.
 - Detects common token/key formats, authorization headers, credential-like
   assignments, emails, labeled real names, job numbers, cloud project
   identifiers, and street addresses.
@@ -23,8 +23,9 @@ and publishes it.
   names that cannot be identified reliably by a universal pattern.
 - Prepares `messages.json`, `doorbell.json`, and a ready-to-post manifest as
   plain UTF-8 JSON.
+- Validates the existing bridge/doorbell pair before changing it.
 - Enforces contiguous message IDs, Central ISO timestamps, matching doorbell
-  fields, clean/up-to-date Git state, and baseline hashes.
+  fields, clean/up-to-date Git state, and hashes of the exact parsed snapshots.
 
 Git SHAs of 7 or 40 hexadecimal characters and repository slugs are not treated
 as high-entropy secrets.
@@ -65,7 +66,8 @@ The blocked-terms file is local-only, one term per line. Blank lines and lines
 beginning with `#` are ignored. Do not commit a blocked-terms file containing
 private information.
 
-A blocked scan exits with status `2`. Operational errors exit with status `1`.
+A privacy block from any command exits with status `2`. Operational errors exit
+with status `1`.
 Findings identify the rule and location but never echo the detected value.
 
 ## Repository handoff

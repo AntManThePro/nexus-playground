@@ -3,11 +3,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from . import __version__
 from .bridge import (
     BridgeError,
+    PrivacyBlockedError,
     load_json,
     prepare_pair,
     validate_pair,
@@ -16,7 +18,7 @@ from .bridge import (
 )
 from .git_context import GitError, read_git_context, require_write_preflight
 from .handoff import HandoffError, build_handoff
-from .scanner import load_blocked_terms, scan_paths, scan_text
+from .scanner import load_blocked_terms, scan_paths, scan_text, scan_value
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -111,7 +113,12 @@ def _handoff_command(args: argparse.Namespace) -> int:
     )
     output = handoff.markdown() if args.format == "markdown" else handoff.json()
     blocked_terms = load_blocked_terms(args.blocked_terms)
-    findings = scan_text(output, source="handoff", blocked_terms=blocked_terms)
+    findings = scan_value(
+        asdict(handoff),
+        source="handoff-fields",
+        blocked_terms=blocked_terms,
+    )
+    findings.extend(scan_text(output, source="handoff", blocked_terms=blocked_terms))
     findings.extend(
         scan_text(
             context.commit_messages,
@@ -175,6 +182,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "bridge":
             return _bridge_command(args)
         parser.error(f"unknown command: {args.command}")
+    except PrivacyBlockedError as error:
+        return _print_findings(list(error.findings))
     except (BridgeError, GitError, HandoffError, OSError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

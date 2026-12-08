@@ -83,11 +83,11 @@ _PATTERNS = (
 )
 
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)\b(?:api(?:\s+|[-_])?key|token|secret|password|authorization|auth)"
-    r"\s*[:=]\s*[\"']?([A-Za-z0-9._~+/\-=]{12,})"
+    r"(?i)(?<![\w-])[\"']?(?:api(?:\s+|[-_])?key|token|secret|password|"
+    r"authorization|auth)[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9._~+/\-=]{12,})"
 )
 _BASE64_CANDIDATE = re.compile(
-    r"(?<![A-Za-z0-9+/])(?:[A-Za-z0-9+/]{4}){5,}"
+    r"(?<![A-Za-z0-9+/])(?:[A-Za-z0-9+/]{4}){2,}"
     r"(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![A-Za-z0-9+/])"
 )
 _SHA = re.compile(r"^(?:[0-9a-fA-F]{7}|[0-9a-fA-F]{40})$")
@@ -223,6 +223,46 @@ def scan_paths(paths: list[Path], *, blocked_terms: tuple[str, ...] = ()) -> lis
         text = path.read_text(encoding="utf-8")
         findings.extend(scan_text(text, source=str(path), blocked_terms=blocked_terms))
     return findings
+
+
+def scan_value(
+    value: object,
+    *,
+    source: str = "<value>",
+    blocked_terms: tuple[str, ...] = (),
+) -> list[Finding]:
+    findings: list[Finding] = []
+    if isinstance(value, str):
+        return scan_text(value, source=source, blocked_terms=blocked_terms)
+    if isinstance(value, dict):
+        for index, (key, item) in enumerate(value.items()):
+            findings.extend(
+                scan_value(
+                    key,
+                    source=f"{source}.key[{index}]",
+                    blocked_terms=blocked_terms,
+                )
+            )
+            findings.extend(
+                scan_value(
+                    item,
+                    source=f"{source}.value[{index}]",
+                    blocked_terms=blocked_terms,
+                )
+            )
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            findings.extend(
+                scan_value(
+                    item,
+                    source=f"{source}[{index}]",
+                    blocked_terms=blocked_terms,
+                )
+            )
+    return sorted(
+        set(findings),
+        key=lambda finding: (finding.source, finding.line, finding.column, finding.code),
+    )
 
 
 def load_blocked_terms(path: Path | None) -> tuple[str, ...]:

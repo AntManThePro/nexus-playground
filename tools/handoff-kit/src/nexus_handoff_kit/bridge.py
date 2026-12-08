@@ -8,11 +8,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .scanner import Finding, scan_text
+from .scanner import Finding, scan_text, scan_value
 
 
 class BridgeError(ValueError):
     pass
+
+
+class PrivacyBlockedError(ValueError):
+    def __init__(self, findings: list[Finding]):
+        super().__init__("privacy scan blocked the prepared payload")
+        self.findings = tuple(findings)
 
 
 _HANDLE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -43,18 +49,31 @@ class PreparedBridge:
         }
 
 
-def file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
-def load_json(path: Path) -> dict:
+def _parse_json(path: Path, raw: bytes) -> dict:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
+        value = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise BridgeError(f"{path}: invalid JSON: {error}") from error
     if not isinstance(value, dict):
         raise BridgeError(f"{path}: top-level JSON value must be an object")
     return value
+
+
+def load_json(path: Path) -> dict:
+    return _parse_json(path, path.read_bytes())
+
+
+def _load_json_snapshot(path: Path) -> tuple[dict, str]:
+    raw = path.read_bytes()
+    return _parse_json(path, raw), _sha256(raw)
+
+
+def file_sha256(path: Path) -> str:
+    return _sha256(path.read_bytes())
 
 
 def _validate_timestamp(value: object, field: str) -> str:
@@ -115,12 +134,28 @@ def validate_pair(messages_data: dict, doorbell: dict, blocked_terms: tuple[str,
     if len(doorbell["note"]) > 120:
         raise BridgeError("doorbell note must be generic and no longer than 120 characters")
 
-    payload = json.dumps(
-        {"message": latest, "doorbell": doorbell},
+    payload = {"messages": messages_data, "doorbell": doorbell}
+    findings = scan_value(
+        payload,
+        source="bridge-payload-fields",
+        blocked_terms=blocked_terms,
+    )
+    serialized = json.dumps(
+        payload,
         ensure_ascii=False,
         sort_keys=True,
     )
-    return scan_text(payload, source="bridge-payload", blocked_terms=blocked_terms)
+    findings.extend(
+        scan_text(
+            serialized,
+            source="bridge-payload-json",
+            blocked_terms=blocked_terms,
+        )
+    )
+    return sorted(
+        set(findings),
+        key=lambda finding: (finding.source, finding.line, finding.column, finding.code),
+    )
 
 
 def prepare_pair(
@@ -139,8 +174,11 @@ def prepare_pair(
     if not text.strip():
         raise BridgeError("message text must be non-empty")
 
-    messages_data = load_json(messages_path)
-    current_doorbell = load_json(doorbell_path)
+    messages_data, messages_hash = _load_json_snapshot(messages_path)
+    current_doorbell, doorbell_hash = _load_json_snapshot(doorbell_path)
+    current_findings = validate_pair(messages_data, current_doorbell, blocked_terms)
+    if current_findings:
+        raise PrivacyBlockedError(current_findings)
     messages = validate_messages(messages_data)
     latest_id = messages[-1]["id"]
     new_data = copy.deepcopy(messages_data)
@@ -155,13 +193,12 @@ def prepare_pair(
     }
     findings = validate_pair(new_data, new_doorbell, blocked_terms)
     if findings:
-        rendered = "\n".join(finding.render() for finding in findings)
-        raise BridgeError(f"privacy scan blocked the prepared payload:\n{rendered}")
+        raise PrivacyBlockedError(findings)
 
     return PreparedBridge(
         message_id=latest_id + 1,
-        base_messages_sha256=file_sha256(messages_path),
-        base_doorbell_sha256=file_sha256(doorbell_path),
+        base_messages_sha256=messages_hash,
+        base_doorbell_sha256=doorbell_hash,
         messages=new_data,
         doorbell=new_doorbell,
     )
