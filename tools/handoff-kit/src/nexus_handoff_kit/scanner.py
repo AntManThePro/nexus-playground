@@ -50,7 +50,7 @@ _PATTERNS = (
     (
         "cloud-project",
         re.compile(
-            r"(?i)\b(?:cloud\s+)?project(?:\s+|[-_])?(?:id|number)\s*[:=]\s*"
+            r"(?i)\b(?:cloud\s+)?project(?:\s+|[-_])?(?:id|number)[\"']?\s*[:=]\s*"
             r"[\"']?[a-z0-9][a-z0-9-]{5,62}[\"']?"
         ),
         "Cloud project identifier detected",
@@ -59,7 +59,7 @@ _PATTERNS = (
         "real-name",
         re.compile(
             r"(?i)\b(?:real\s+name|client\s+name|customer\s+name|employee\s+name)"
-            r"\s*[:=]\s*[\"']?[A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+)+"
+            r"[\"']?\s*[:=]\s*[\"']?[A-Z][A-Za-z'-]+(?:\s+[A-Z][A-Za-z'-]+)+"
         ),
         "Labeled real name detected",
     ),
@@ -67,7 +67,7 @@ _PATTERNS = (
         "job-number",
         re.compile(
             r"(?i)\b(?:job|work\s+order|ticket)(?:\s+|[-_])?(?:number|no\.?|#)"
-            r"\s*[:=]?\s*[A-Z0-9][A-Z0-9-]{3,}\b"
+            r"[\"']?\s*[:=]?\s*[\"']?[A-Z0-9][A-Z0-9-]{3,}\b"
         ),
         "Job or work-order number detected",
     ),
@@ -137,7 +137,9 @@ def _decoded_base64(value: str) -> str | None:
         candidate = decoded.decode("utf-8")
     except (binascii.Error, UnicodeDecodeError):
         return None
-    if not candidate or sum(character.isprintable() for character in candidate) / len(candidate) < 0.9:
+    if not candidate or sum(
+        character.isprintable() or character in "\t\n\r" for character in candidate
+    ) / len(candidate) < 0.9:
         return None
     return candidate
 
@@ -201,8 +203,6 @@ def scan_text(
 
         for match in _BASE64_CANDIDATE.finditer(text):
             value = match.group(0)
-            if _safe_identifier(value):
-                continue
             decoded = _decoded_base64(value)
             if decoded is None:
                 continue

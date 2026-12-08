@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .scanner import Finding, scan_text, scan_value
@@ -80,9 +80,11 @@ def _validate_timestamp(value: object, field: str) -> str:
     if not isinstance(value, str) or not _CENTRAL_OFFSET.fullmatch(value):
         raise BridgeError(f"{field} must be ISO-8601 with Central offset -06:00 or -05:00")
     try:
-        datetime.fromisoformat(value)
+        timestamp = datetime.fromisoformat(value)
     except ValueError as error:
         raise BridgeError(f"{field} is not a valid ISO-8601 timestamp") from error
+    if timestamp.utcoffset() not in (timedelta(hours=-6), timedelta(hours=-5)):
+        raise BridgeError(f"{field} must be ISO-8601 with Central offset -06:00 or -05:00")
     return value
 
 

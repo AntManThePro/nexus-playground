@@ -103,6 +103,49 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaises(BridgeError):
             validate_pair(messages, doorbell)
 
+    def test_rejects_timezone_naive_timestamps(self):
+        messages = json.loads(self.messages.read_text(encoding="utf-8"))
+        doorbell = json.loads(self.doorbell.read_text(encoding="utf-8"))
+        messages["messages"][0]["at"] = doorbell["at"] = "2026-12-07-06:00"
+        with self.assertRaises(BridgeError):
+            validate_pair(messages, doorbell)
+        with self.assertRaises(BridgeError):
+            prepare_pair(
+                self.messages,
+                self.doorbell,
+                handle="relay",
+                at="2026-12-07-06:00",
+                text="Build started.",
+                note="New message on the bridge.",
+            )
+
+    def test_accepts_both_central_offsets(self):
+        for offset in ("-05:00", "-06:00"):
+            with self.subTest(offset=offset):
+                prepared = prepare_pair(
+                    self.messages,
+                    self.doorbell,
+                    handle="relay",
+                    at=f"2026-12-07T09:00:00{offset}",
+                    text="Build started.",
+                    note="New message on the bridge.",
+                )
+                self.assertTrue(prepared.doorbell["at"].endswith(offset))
+
+    def test_rejects_private_quoted_metadata(self):
+        data = json.loads(self.messages.read_text(encoding="utf-8"))
+        data["metadata"] = {"project_id": "sample-project-123"}
+        self.messages.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaises(PrivacyBlockedError):
+            prepare_pair(
+                self.messages,
+                self.doorbell,
+                handle="relay",
+                at="2026-12-07T09:00:00-06:00",
+                text="Build started.",
+                note="New message on the bridge.",
+            )
+
     def test_rejects_invalid_existing_pair_before_preparing(self):
         self.doorbell.write_text("{}", encoding="utf-8")
         with self.assertRaises(BridgeError):

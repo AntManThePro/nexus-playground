@@ -22,6 +22,17 @@ class ScannerTests(unittest.TestCase):
         findings = scan_text("YUBiLmNv")
         self.assertIn("email-address", {finding.code for finding in findings})
 
+    def test_decodes_base64_with_text_whitespace(self):
+        for whitespace in ("\n", "\t", "\r\n"):
+            with self.subTest(whitespace=whitespace):
+                encoded = base64.b64encode(("a@b.co" + whitespace).encode()).decode()
+                self.assertIn("email-address", {finding.code for finding in scan_text(encoded)})
+
+    def test_decodes_base64_that_looks_like_repo_slug(self):
+        encoded = "bm8/IHBlcnNvbkBleGFtcGxlLmludmFsaWQu"
+        findings = scan_text(encoded)
+        self.assertIn("email-address", {finding.code for finding in findings})
+
     def test_decodes_mixed_url_encoded_text_before_scanning(self):
         findings = scan_text("person%40example.invalid")
         self.assertIn("email-address", {finding.code for finding in findings})
@@ -38,6 +49,18 @@ class ScannerTests(unittest.TestCase):
     def test_detects_quoted_json_credential_keys(self):
         findings = scan_text('{"password": "Z9x8C7v6B5n4M3a2S1d0F6g5"}')
         self.assertIn("high-entropy-secret", {finding.code for finding in findings})
+
+    def test_detects_quoted_metadata_labels(self):
+        for text, code in (
+            ('{"project_id": "sample-project-123"}', "cloud-project"),
+            ('{"client name": "Jane Smith"}', "real-name"),
+            ('{"job_number": "ABCD-1234"}', "job-number"),
+            ("project_id=sample-project-123", "cloud-project"),
+            ("client name: Jane Smith", "real-name"),
+            ("job number: ABCD-1234", "job-number"),
+        ):
+            with self.subTest(text=text):
+                self.assertIn(code, {finding.code for finding in scan_text(text)})
 
     def test_recursive_scan_does_not_echo_private_dictionary_keys(self):
         private_key = "person@example.invalid"
